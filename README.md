@@ -76,7 +76,7 @@ These run k6 (in Docker) against the service limited to one Cloud Run instance, 
 
 ## Deploy
 
-Terraform in [`infra/`](infra/) creates everything on Google Cloud: Cloud Run, Cloud SQL for PostgreSQL, Secret Manager, Artifact Registry, and the identity GitHub Actions deploys with. `scripts/release.sh` builds and deploys an image; merges to `main` do the same through CI. The steps, the region choice (`me-central2`, Dammam) and the runbook are in [docs/deployment.md](docs/deployment.md).
+Terraform in [`infra/`](infra/) creates everything on Google Cloud: Cloud Run, Cloud SQL for PostgreSQL, Secret Manager, Artifact Registry, and the identity GitHub Actions deploys with. `scripts/release.sh` builds and deploys an image; merges to `main` do the same through CI. The steps, the region choice (`me-central1`, Doha — the in-Kingdom `me-central2` is sales-gated) and the runbook are in [docs/deployment.md](docs/deployment.md).
 
 ## Repository layout
 

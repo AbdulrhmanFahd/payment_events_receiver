@@ -3,14 +3,14 @@
 # Cloud Run with no traffic, smoke tests that revision at its own URL, and only then sends traffic
 # to it. Run with an older commit to roll back.
 #
-#   GCP_PROJECT_ID=<project> [GCP_REGION=me-central2] ./scripts/release.sh [commit]
+#   GCP_PROJECT_ID=<project> [GCP_REGION=me-central1] ./scripts/release.sh [commit]
 #
 # The smoke test also runs a signed payment lifecycle when WEBHOOK_SECRET is set.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 project_id="${GCP_PROJECT_ID:?set GCP_PROJECT_ID}"
-region="${GCP_REGION:-me-central2}"
+region="${GCP_REGION:-me-central1}"
 service="payment-events-receiver"
 commit="$(git rev-parse --short=12 "${1:-HEAD}")"
 image="${region}-docker.pkg.dev/${project_id}/containers/${service}:${commit}"
@@ -30,7 +30,9 @@ gcloud run deploy "$service" --image "$image" --region "$region" --project "$pro
 
 url="$(gcloud run services describe "$service" --region "$region" --project "$project_id" \
   --format 'value(uri)')"
-node scripts/smoke.mjs "${url/https:\/\//https://candidate---}"
+# The candidate tag's URL is the base URL with "candidate---" after the scheme.
+candidate_url="https://candidate---${url#https://}"
+node scripts/smoke.mjs "$candidate_url"
 
 gcloud run services update-traffic "$service" --to-latest --region "$region" \
   --project "$project_id" --quiet

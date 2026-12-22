@@ -32,9 +32,19 @@ The first version of the state tests looked thorough — they ran the derivation
 
 ## How it is deployed
 
-Terraform in [`infra/`](infra/) creates everything in **`me-central2` (Dammam)** — chosen because payment records are financial data a Saudi provider would keep in the Kingdom ([ADR 0004](docs/adr/0004-region-me-central2.md)): Cloud Run (0–3 instances, public over HTTPS without an `allUsers` binding), Cloud SQL for PostgreSQL 17 (`db-f1-micro`), Secret Manager, Artifact Registry, and a keyless GitHub deployer via Workload Identity Federation. Terraform owns the infrastructure; `scripts/release.sh` builds the image from the commit, deploys it with no traffic, smoke-tests it, then shifts traffic. CI runs lint, type-check, both test suites, the build, the image build and `terraform validate` on every PR, and deploys on merge to `main`. Migrations run at startup under an advisory lock, before the port opens. Full runbook in [`docs/deployment.md`](docs/deployment.md).
+Terraform in [`infra/`](infra/) creates everything in **`me-central1` (Doha)**. The region I actually want is **`me-central2` (Dammam), inside Saudi Arabia** — it gives the lowest latency for a Saudi provider and keeps payment data in the Kingdom under PDPL. That region is operated by **CNTXT** and needs registration with them for access, which I don't have for this task, so the second option is the nearest region in the Middle East. Moving to the Kingdom later is a one-variable change ([ADR 0004](docs/adr/0004-region-me-central2.md)). The stack: Cloud Run (0–3 instances, public over HTTPS without an `allUsers` binding), Cloud SQL for PostgreSQL 17 (`db-f1-micro`), Secret Manager, Artifact Registry, and a keyless GitHub deployer via Workload Identity Federation. Terraform owns the infrastructure; `scripts/release.sh` builds the image from the commit, deploys it with no traffic, smoke-tests it, then shifts traffic. CI runs lint, type-check, both test suites, the build, the image build and `terraform validate` on every PR, and deploys on merge to `main`. Migrations run at startup under an advisory lock, before the port opens. Full runbook in [`docs/deployment.md`](docs/deployment.md).
 
-> **Deployed URL:** _pending._ The Terraform, scripts and CI are complete and validated (`terraform validate`, `actionlint`, `shellcheck` all pass), and the service runs end-to-end locally in Docker. The live deploy is blocked only by an active Google Cloud billing account; once one is linked, `./scripts/bootstrap-gcp.sh` → `terraform apply` → `./scripts/release.sh` brings it up, and this line will hold the `https://…run.app` URL.
+> **Deployed URL:** <https://payment-events-receiver-msjetfq5aq-ww.a.run.app> — live on Cloud Run in `me-central1`, backed by Cloud SQL for PostgreSQL 17, over HTTPS. It will stay up for the 7 days. A post-deploy smoke test passed against it: an unsigned webhook is refused, an unknown payment is `404`, and a signed `created → paid → refunded ×2` lifecycle ends in `refunded`. `WEBHOOK_SECRET` is set to `whsec_wathba_task` as the brief asks.
+
+Quick check (the signature is the HMAC-SHA256 of the exact body; copy from here, not the PDF):
+
+```bash
+BODY='{"id":"evt_demo_1","type":"payment.created","created_at":"2026-12-22T10:15:30.000Z","data":{"payment_id":"pay_demo","amount":15075,"currency":"SAR"}}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac 'whsec_wathba_task' -r | cut -d' ' -f1)
+curl -s -X POST https://payment-events-receiver-msjetfq5aq-ww.a.run.app/webhooks/payments \
+  -H 'Content-Type: application/json' -H "X-Signature: $SIG" --data-binary "$BODY"
+curl -s https://payment-events-receiver-msjetfq5aq-ww.a.run.app/payments/pay_demo
+```
 
 ## Which AI tools I used
 

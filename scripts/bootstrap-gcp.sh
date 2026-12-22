@@ -8,7 +8,7 @@ set -euo pipefail
 
 project_id="${1:?usage: bootstrap-gcp.sh <project-id> <billing-account-id> [region]}"
 billing_account="${2:?usage: bootstrap-gcp.sh <project-id> <billing-account-id> [region]}"
-region="${3:-me-central2}"
+region="${3:-me-central1}"
 bucket="gs://${project_id}-tfstate"
 
 if ! gcloud projects describe "$project_id" >/dev/null 2>&1; then

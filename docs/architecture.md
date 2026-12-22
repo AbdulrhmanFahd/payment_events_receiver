@@ -8,7 +8,7 @@ A small NestJS service with one table. Its shape follows one idea: **store every
 flowchart LR
     provider["Payment provider<br/>sends signed webhooks"]
     consumer["Internal consumer<br/>support tool, order service"]
-    subgraph gcp["Google Cloud, me-central2"]
+    subgraph gcp["Google Cloud, me-central1"]
         api["Payment events receiver<br/>NestJS on Cloud Run"]
         db[("Cloud SQL<br/>PostgreSQL 17")]
     end
