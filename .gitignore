@@ -14,7 +14,8 @@ coverage/
 *.tfstate
 *.tfstate.*
 *.tfvars
-!*.tfvars.example
+# The values actually deployed hold no secret (the webhook secret comes from TF_VAR_webhook_secret).
+!infra/production.tfvars
 *.tfplan
 crash.log
 

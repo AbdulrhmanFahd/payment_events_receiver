@@ -44,10 +44,12 @@ flowchart LR
 | Secret Manager secrets           | `webhook-secret`, `database-url` | Replicated only in `me-central2`. Mounted into Cloud Run as environment variables.                                                                                                               |
 | Artifact Registry                | `containers`                     | Docker repository, same region as the service.                                                                                                                                                   |
 | Service account                  | `payment-events-receiver`        | The identity the service runs as: `cloudsql.client`, and access to its two secrets only.                                                                                                         |
-| Workload Identity pool, provider | `github`, `github-actions`       | Trusts GitHub's OIDC tokens from this repository's `main` branch only.                                                                                                                           |
-| Service account                  | `github-deployer`                | What CI becomes: push to the repository, deploy revisions of this service, act as the runtime account. Nothing else.                                                                             |
+| Workload Identity pool, provider | `github`, `github-actions`       | Trusts GitHub's OIDC tokens from this repository's `main` branch only, matching the repository by its numeric id, which a rename cannot take over.                                               |
+| Service account                  | `github-deployer`                | What CI becomes: push to the image repository, deploy Cloud Run services in this project (it holds only this one), act as the runtime account. Nothing else.                                     |
 
-**Connections.** Each instance keeps a pool of at most 3 connections. During a rollout the old and the new revision can both run 3 instances: 18 connections, plus one for migrations, below the 22 that `db-f1-micro` leaves for applications (25, minus 3 reserved for administrators).
+**Connections.** Each instance keeps a pool of at most 3 connections; migrations borrow one of them at startup. During a rollout the old and the new revision can both run 3 instances: 18 connections, below the 22 that `db-f1-micro` leaves for applications (25, minus 3 reserved for administrators). A request that waits more than 5 s for a connection fails with `500`, and the provider retries it; the database cancels any statement after 10 s.
+
+**Maintenance.** Cloud SQL may restart the database for maintenance on Fridays at 00:00 UTC, 03:00 in Riyadh. Webhooks that arrive meanwhile get `500` and are retried by the provider.
 
 ## Region: me-central2
 
@@ -78,9 +80,10 @@ flowchart LR
     ci -- "main only, all jobs green" --> deploy
     subgraph deploy["Deploy job"]
         direction TB
-        auth["Authenticate with<br/>Workload Identity Federation"] --> push["Build and push image<br/>tagged with the commit SHA"]
-        push --> rollout["gcloud run deploy"]
-        rollout --> smoke["Smoke test the live URL"]
+        auth["Authenticate with<br/>Workload Identity Federation"] --> push["Build and push image<br/>tagged with the short commit SHA"]
+        push --> rollout["Deploy with no traffic,<br/>tagged candidate"]
+        rollout --> smoke["Smoke test the candidate URL"]
+        smoke --> traffic["Send all traffic<br/>to the new revision"]
     end
 ```
 
@@ -90,7 +93,7 @@ The deploy job runs only when the repository variables that point at a Google Cl
 
 ### First deployment
 
-Prerequisites: `gcloud` authenticated, a billing account, Terraform 1.6 or later, Docker.
+Prerequisites: `gcloud` authenticated (`gcloud auth login` and `gcloud auth application-default login`), a billing account, Terraform 1.6 or later, Docker, Node.js.
 
 ```bash
 # 1. Project, billing, the APIs Terraform needs to start, and a bucket for Terraform state.
@@ -103,19 +106,20 @@ export TF_VAR_webhook_secret='whsec_wathba_task'
 terraform init -backend-config="bucket=<project-id>-tfstate"
 terraform apply -var-file=production.tfvars
 
-# 3. First release: build, push, deploy, smoke test.
+# 3. First release: build the current commit, push, deploy, smoke test.
 cd ..
+export GCP_PROJECT_ID=<project-id> WEBHOOK_SECRET='whsec_wathba_task'
 ./scripts/release.sh
 ```
 
-`terraform output` prints the service URL and the values for the GitHub repository variables `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER` and `GCP_DEPLOYER_SA`. Once they are set, every merge to `main` deploys.
+`terraform output github_variables` prints the repository variables `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER` and `GCP_DEPLOYER_SA`. Set them (`gh variable set NAME --body VALUE`), and the secret `WEBHOOK_SECRET` for the smoke test (`gh secret set WEBHOOK_SECRET`), and every merge to `main` deploys.
 
 ### Rolling back
 
-Release the last good commit again. Its image is still in Artifact Registry, tagged with the commit SHA:
+Release the last good commit again. Its image is still in Artifact Registry, tagged with its short commit SHA, so nothing is rebuilt:
 
 ```bash
-./scripts/release.sh <good-commit-sha>
+GCP_PROJECT_ID=<project-id> ./scripts/release.sh <good-commit-sha>
 ```
 
 Do not pin traffic to an old revision with `update-traffic --to-revisions`: Cloud Run would keep every later release at 0% of traffic until someone runs `update-traffic --to-latest`.

@@ -181,10 +181,15 @@ sequenceDiagram
     GH->>GH: lint, build, unit tests, e2e tests
     GH->>GCP: exchange GitHub OIDC token (Workload Identity Federation)
     GCP-->>GH: short-lived token for the deployer service account
-    GH->>AR: docker push image:commit-sha
-    GH->>CR: gcloud run deploy --image image:commit-sha
-    CR->>CR: start new revision
+    GH->>AR: docker push image:short-sha
+    GH->>CR: gcloud run deploy --image image:short-sha --no-traffic --tag candidate
+    CR->>CR: start new revision, still with no traffic
     CR->>DB: apply pending migrations under an advisory lock
-    CR->>CR: startup probe passes, traffic moves to the new revision
-    GH->>CR: smoke test: 401 unsigned, 404 unknown,<br/>signed lifecycle of a new payment if WEBHOOK_SECRET is set
+    CR->>CR: startup probe passes
+    GH->>CR: smoke test the candidate URL: 401 unsigned, 404 unknown,<br/>signed lifecycle of a new payment if WEBHOOK_SECRET is set
+    alt smoke test passes
+        GH->>CR: update-traffic --to-latest: the new revision serves
+    else smoke test fails
+        Note over GH,CR: the job fails, and the previous revision keeps all traffic
+    end
 ```

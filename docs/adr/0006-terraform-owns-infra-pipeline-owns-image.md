@@ -9,8 +9,8 @@ The Cloud Run service is infrastructure (its settings, secrets, scaling, databas
 ## Decision
 
 - Terraform creates every resource, including the Cloud Run service, which starts with Google's public placeholder image. The service's image, and the `client` fields that `gcloud` writes, are listed in `lifecycle.ignore_changes`.
-- Releases (`scripts/release.sh`, or the deploy job in CI) build the image, push it to Artifact Registry, and run `gcloud run deploy --image`, which changes only the image and keeps every setting Terraform made.
-- CI authenticates with Workload Identity Federation as `github-deployer`. It can push to one repository, deploy revisions of one service, and act as that service's runtime account. It has no direct access to IAM, the database or the secrets; it reaches them only through the code it deploys, which is reviewed before it reaches `main`.
+- Releases (`scripts/release.sh`, or the deploy job in CI) build the image, push it to Artifact Registry, and run `gcloud run deploy --image`, which changes only the image and keeps every setting Terraform made. The new revision starts with no traffic under a `candidate` tag; traffic moves to it only after the smoke test passes at the candidate's own URL.
+- CI authenticates with Workload Identity Federation as `github-deployer`. It can push to one image repository, deploy Cloud Run services in this project (which holds only this one), and act as the service's runtime account. It has no direct access to IAM, the database or the secrets; it reaches them only through the code it deploys, which is reviewed before it reaches `main`.
 
 ## Consequences
 
