@@ -32,6 +32,15 @@ export class PaymentsService {
 
   /** The payment's current state, or null if no event of a known type has been received for it. */
   async getPayment(paymentId: string): Promise<PaymentState | null> {
-    return derivePaymentState(await this.store.findByPaymentId(paymentId));
+    const state = derivePaymentState(await this.store.findByPaymentId(paymentId));
+    // Logged when the state is served, so the webhook path stays one insert. A warning, not an
+    // error: it repeats on every read of the payment, and must not keep an error alert firing.
+    if (state && state.ignoredRefundIds.length > 0) {
+      this.logger.warn(
+        `Payment ${paymentId} is in ${state.currency}, so refunds in another currency are not ` +
+          `counted in refunded_amount: ${state.ignoredRefundIds.join(', ')}`,
+      );
+    }
+    return state;
   }
 }

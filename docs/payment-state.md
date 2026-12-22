@@ -30,7 +30,7 @@ The service therefore keeps every event and **derives** the state from all of th
 1. Keep the events of known types (`payment.created`, `payment.paid`, `payment.failed`, `payment.refunded`). If none is left, the payment is unknown, and the answer is `404`.
 2. Sort them by `created_at`, then by event id, and keep one event per id (the database already does). Every choice below is then deterministic.
 3. **Amount and currency** come from the first `payment.paid`, the amount that was captured; if there is none, from the first `payment.created`; then from the first `payment.failed`. If only refunds are known, `amount` is `null` and the currency is the first refund's.
-4. **Refunded amount** is the sum of the refunds in the payment's currency. A refund in another currency cannot be added to the amount; it is stored but not counted.
+4. **Refunded amount** is the sum of the refunds in the payment's currency. A refund in another currency cannot be added to the amount; it is stored but not counted, and reading the payment logs a warning naming it.
 5. **Status**, the first rule that matches:
 
 | #   | Condition                                                   | Status               |
