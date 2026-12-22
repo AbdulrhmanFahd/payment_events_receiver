@@ -97,19 +97,13 @@ classDiagram
     }
     class PaymentEventStore {
         <<abstract>>
-        +append(event, payload) AppendResult
+        +append(event, payload) existing PaymentEvent or null
         +findByPaymentId(paymentId) PaymentEvent[]
     }
     class DrizzlePaymentEventStore {
         -db: NodePgDatabase
-        +append(event, payload) AppendResult
+        +append(event, payload) existing PaymentEvent or null
         +findByPaymentId(paymentId) PaymentEvent[]
-    }
-    class AppendResult {
-        <<enumeration>>
-        stored
-        duplicate
-        conflict
     }
     class PaymentState {
         <<interface>>
@@ -147,7 +141,6 @@ classDiagram
     PaymentsService ..> PaymentStateModule : uses
     DrizzlePaymentEventStore --|> PaymentEventStore
     PaymentEventStore ..> PaymentEvent : stores
-    PaymentEventStore ..> AppendResult : returns
     PaymentStateModule ..> PaymentState : returns
     PaymentState --> PaymentStatus
 ```

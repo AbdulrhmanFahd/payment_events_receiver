@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+node_modules
+dist
+coverage
+docs
+infra
+scripts
+test
+assignmentDocument
+*.md
+load

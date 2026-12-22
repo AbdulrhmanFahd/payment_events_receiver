@@ -10,6 +10,8 @@ export const APP_OPTIONS = {
 
 export function configureApp(app: INestApplication): void {
   app.enableShutdownHooks();
+  // Helmet's defaults, and no X-Powered-By header.
+  app.useSecurityHeaders();
 
   SwaggerModule.setup('docs', app, () =>
     SwaggerModule.createDocument(

@@ -9,10 +9,10 @@
 ## Decision
 
 - The application is created with `bodyParser: false`. Each module installs the body parser its own routes need, as NestJS middleware.
-- `WebhooksModule` applies `express.raw()` to its route only, for every content type, with a 100 kB limit. `req.body` is then exactly the bytes that were signed.
+- `WebhooksModule` applies `express.raw()` to its route only, for every content type, with a 100 kB limit, and without decompressing (`inflate: false`). `req.body` is then exactly the bytes received. Only an oversized body is refused before the signature check, with `413`.
 - `WebhookSignatureGuard` computes the HMAC of those bytes with `WEBHOOK_SECRET`, checks that `X-Signature` is exactly 64 lowercase hexadecimal characters, as the brief specifies, and compares the two with `crypto.timingSafeEqual`. Any mismatch is `401` with a generic message.
 - Only then does a pipe parse the bytes as JSON (`400` if they are not JSON), and the event schema validate the result (`400` with one message per invalid field). Guards run before pipes in NestJS, so this order is guaranteed by the framework.
-- The HMAC code lives in `signature.ts`, independent of NestJS, so the tests and scripts sign requests with the same function.
+- The HMAC code lives in `signature.ts`, independent of NestJS, so the tests sign requests with the same function the guard checks them with. The scripts and the load tests repeat its three lines.
 
 ## Consequences
 
