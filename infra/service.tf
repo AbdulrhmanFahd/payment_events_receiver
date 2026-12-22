@@ -88,9 +88,11 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
-    # Releases own the image (ADR 0006); gcloud records itself in the client fields.
+    # Releases own the image and name the revision they create (ADR 0006); gcloud records itself
+    # in the client fields.
     ignore_changes = [
       template[0].containers[0].image,
+      template[0].revision,
       client,
       client_version,
     ]
