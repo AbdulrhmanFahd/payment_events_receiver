@@ -1,0 +1,35 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+# The values actually deployed hold no secret (the webhook secret comes from TF_VAR_webhook_secret).
+!infra/production.tfvars
+*.tfplan
+crash.log
+# Local Terraform backend/config overrides (e.g. local state while GCS billing propagates)
+*_override.tf
+override.tf
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# The assignment brief belongs to the company that sent it; it is not published with the code.
+assignmentDocument/
+
+# Load test results (node load/run.mjs)
+load/results/

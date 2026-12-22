@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "vitest"],
+  "env": {
+    "node": true
+  },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-extraneous-class": ["error", { "allowWithDecorator": true }],
+    // Nest types its options as classes, so this fires on every NestFactory.create() options literal.
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "import/no-cycle": "error",
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expectForEveryOrder"] }]
+  }
+}
