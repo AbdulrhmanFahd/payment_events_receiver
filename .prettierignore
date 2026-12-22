@@ -1,0 +1,6 @@
+dist/
+coverage/
+drizzle/meta/
+package-lock.json
+.terraform/
+assignmentDocument/

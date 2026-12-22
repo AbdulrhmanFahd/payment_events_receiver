@@ -1,2 +1,3 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# LF everywhere, including Windows checkouts: shell scripts run in Linux containers and CI,
+# and Prettier checks for LF.
+* text=auto eol=lf
