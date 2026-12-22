@@ -54,6 +54,7 @@ async function capacity() {
       webhooks,
       reads,
       uptime,
+      achievedPerSec: webhooks.ok / runSeconds(summary),
       api: usage(samples, 'api'),
       stored: storedCount(id),
     });
@@ -71,11 +72,13 @@ async function capacity() {
     '',
     `Each step sends webhooks at a constant rate for ${seconds} s, plus one payment read for every four webhooks. The service has 1 vCPU and 512 MiB, like one Cloud Run instance.`,
     '',
-    '| Webhooks/s asked | Sent | 200 | Failed | Not sent | 200 per second | Median | p95 | p99 | Max | Reads p95 | API CPU avg / max | API memory max | Up (outside probe) | Rows stored |',
+    "Sent = requests k6 managed to start; Not sent = requests it could not start because every virtual user was busy (the senders, not the service, cap the number in flight). Achieved/s is 200s over k6's measured run time.",
+    '',
+    '| Webhooks/s asked | Sent | 200 | Failed | Not sent | Achieved 200/s | Median | p95 | p99 | Max | Reads p95 | API CPU busy / peak | API memory peak | Up (probe) | Rows stored |',
     '| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
     ...rows.map(
       (r) =>
-        `| ${int(r.rate)} | ${int(r.webhooks.total)} | ${int(r.webhooks.ok)} | ${int(r.webhooks.failed)} | ${int(r.webhooks.dropped)} | ${int(r.webhooks.ok / seconds)} | ${ms(r.webhooks.latency.med)} | ${ms(r.webhooks.latency['p(95)'])} | ${ms(r.webhooks.latency['p(99)'])} | ${ms(r.webhooks.latency.max)} | ${ms(r.reads.latency['p(95)'])} | ${r.api.cpuAvg.toFixed(0)}% / ${r.api.cpuMax.toFixed(0)}% | ${r.api.memMaxMiB.toFixed(0)} MiB | ${pct(r.uptime.availability)} | ${int(r.stored)} |`,
+        `| ${int(r.rate)} | ${int(r.webhooks.total)} | ${int(r.webhooks.ok)} | ${int(r.webhooks.failed)} | ${int(r.webhooks.dropped)} | ${int(r.achievedPerSec)} | ${ms(r.webhooks.latency.med)} | ${ms(r.webhooks.latency['p(95)'])} | ${ms(r.webhooks.latency['p(99)'])} | ${ms(r.webhooks.latency.max)} | ${ms(r.reads.latency['p(95)'])} | ${r.api.cpuBusyAvg.toFixed(0)}% / ${r.api.cpuMax.toFixed(0)}% | ${r.api.memMaxMiB.toFixed(0)} MiB | ${pct(r.uptime.availability)} | ${int(r.stored)} |`,
     ),
     '',
     'Failures by status, per step:',
@@ -106,6 +109,8 @@ async function spike() {
   const summary = readSummary(id);
   const webhooks = scenarioNumbers(summary, 'spike');
   const probe = scenarioNumbers(summary, 'probe');
+  const achievedPerSec = webhooks.total / runSeconds(summary);
+  const senderLatency = globalLatency(summary, 'iteration_duration');
   const api = usage(samples, 'api');
   const db = usage(samples, 'db');
   const stored = storedCount(id);
@@ -117,23 +122,25 @@ async function spike() {
     [
       `# Spike: ${id}`,
       '',
-      `${int(rate * seconds)} webhooks asked in ${seconds} s (${int(rate)} per second), each one a new event, from at most ${int(maxVus)} concurrent senders. A probe reads a payment 5 times a second before, during and after.`,
+      `${int(rate * seconds)} webhooks asked in ${seconds} s (${int(rate)} per second), each one a new event, from at most ${int(maxVus)} concurrent senders (a closed loop: no one laptop opens a million connections at once, so this measures the instance under ${int(maxVus)} concurrent requests, not a true ${int(rate)}/s arrival). A probe reads a payment 5 times a second before, during and after.`,
       '',
       '| | |',
       '| --- | --- |',
-      `| Asked | ${int(rate * seconds)} |`,
-      `| Sent | ${int(webhooks.total)} |`,
-      `| Not sent: every sender was waiting for an answer | ${int(webhooks.dropped)} |`,
+      `| Asked (requested iterations) | ${int(rate * seconds)} |`,
+      `| Sent (k6 started them) | ${int(webhooks.total)} |`,
+      `| Not sent (all ${int(maxVus)} senders busy or still connecting) | ${int(webhooks.dropped)} |`,
+      `| Achieved throughput | ${int(achievedPerSec)} requests/s over k6's measured run |`,
       `| Answered 200 | ${int(webhooks.ok)} (${pct(webhooks.total ? webhooks.ok / webhooks.total : 0)} of those sent) |`,
       `| Answers by status | ${statusLine(webhooks.statuses)} |`,
-      `| Webhook latency | ${latencyLine(webhooks.latency)} |`,
+      `| Server-side latency (http_req_duration, excludes TCP connect) | ${latencyLine(webhooks.latency)} |`,
+      `| Sender-observed latency (iteration, includes connect) | ${latencyLine(senderLatency)} |`,
       `| Probe (GET a payment) during and after | ${pct(probe.total ? probe.ok / probe.total : 0)} answered 200; ${latencyLine(probe.latency)} |`,
       `| Outside uptime probe, every 200 ms, up = answer within 2 s | ${pct(uptime.availability)}; longest gap ${ms(uptime.longestMs)} |`,
-      `| API container | CPU average ${api.cpuAvg.toFixed(0)}%, peak ${api.cpuMax.toFixed(0)}% of 1 vCPU; memory peak ${api.memMaxMiB.toFixed(0)} MiB of 512 MiB |`,
-      `| Database container | CPU average ${db.cpuAvg.toFixed(0)}%, peak ${db.cpuMax.toFixed(0)}%; memory peak ${db.memMaxMiB.toFixed(0)} MiB |`,
+      `| API container | CPU peak ${api.cpuMax.toFixed(0)}% of 1 vCPU (avg ${api.cpuBusyAvg.toFixed(0)}% while under load); memory peak ${api.memMaxMiB.toFixed(0)} MiB of 512 MiB |`,
+      `| Database container | CPU peak ${db.cpuMax.toFixed(0)}%; memory peak ${db.memMaxMiB.toFixed(0)} MiB |`,
       `| Crashed? | ${crashVerdict(before, after)} |`,
-      `| Events stored | ${int(stored)} (answered 200: ${int(webhooks.ok)}; more stored than acknowledged means some were stored after the sender gave up) |`,
-      `| Payments checked after the test | ${lifecycles.correct} of ${lifecycles.checked} payments with all four events report refunded, 15075 of 15075 |`,
+      `| Events stored | ${int(stored)} (answered 200: ${int(webhooks.ok)}) |`,
+      `| Payments checked after the test | ${lifecycles.correct} of ${lifecycles.checked} sampled payments with all four events report refunded, 15075 of 15075 |`,
       `| Errors logged by the service | ${int(errors.count)}${errors.examples.length ? `, e.g. ${errors.examples[0]}` : ''} |`,
       '',
       `Charts: load/results/${id}/k6-report.html`,
@@ -178,6 +185,7 @@ async function crash() {
   );
   const payment = await (await fetch(`${SERVICE_URL}/payments/pay_${id}_crash`)).json();
   const refunds = scenarioNumbers(summary, 'refunds');
+  const attempted = acknowledged + count('undelivered');
   const intact =
     count('undelivered') === 0 && acknowledged === stored && payment.refunded_amount === stored;
 
@@ -192,9 +200,10 @@ async function crash() {
       '| --- | --- |',
       `| Back to serving | ${ms(backAfterMs)} after the kill, restarted by ${restartedBy} |`,
       `| Outside uptime probe, every 200 ms | ${pct(uptime.availability)}; longest gap ${ms(uptime.longestMs)} |`,
+      `| Refund requests attempted (${int(count('dropped_iterations'))} more were never started by k6) | ${int(attempted)} |`,
       `| Refunds acknowledged at the first attempt | ${int(count('delivered_first_try'))} |`,
       `| Refunds acknowledged after retrying | ${int(count('delivered_after_retry'))} (retries: ${int(count('retries'))}) |`,
-      `| Refunds given up on | ${int(count('undelivered'))} |`,
+      `| Refunds given up on (of those attempted) | ${int(count('undelivered'))} |`,
       `| Answers by status, all attempts | ${statusLine(refunds.statuses)} |`,
       `| Latency, all attempts | ${latencyLine(refunds.latency)} |`,
       `| Refunds stored in PostgreSQL | ${int(stored)} |`,
@@ -350,6 +359,16 @@ function scenarioNumbers(summary, scenario) {
   };
 }
 
+/** k6's own measured run length, so an achieved rate divides by real time, not the nominal seconds. */
+function runSeconds(summary) {
+  return (summary.state?.testRunDurationMs ?? 0) / 1000 || 1;
+}
+
+/** A global (not per-scenario) k6 trend, e.g. iteration_duration, which includes TCP connect time. */
+function globalLatency(summary, name) {
+  return summary.metrics[name]?.values ?? {};
+}
+
 /** Samples CPU and memory of the service and the database about once a second. */
 function sampleStats() {
   const containers = ['api', 'db'].map((service) => ({ service, id: containerState(service).id }));
@@ -471,10 +490,15 @@ async function checkLifecycles(id, limit = 25) {
 function usage(samples, service) {
   const own = samples.filter((sample) => sample.service === service);
   if (own.length === 0) {
-    return { cpuAvg: 0, cpuMax: 0, memMaxMiB: 0 };
+    return { cpuAvg: 0, cpuBusyAvg: 0, cpuMax: 0, memMaxMiB: 0 };
   }
+  // Samples taken while the service was actually working, so a whole-run average is not diluted
+  // by the idle seconds before and after the load (the spike's probe runs 40 s past the burst).
+  const busy = own.filter((sample) => sample.cpu > 50);
+  const mean = (list) => list.reduce((sum, s) => sum + s.cpu, 0) / list.length;
   return {
-    cpuAvg: own.reduce((sum, sample) => sum + sample.cpu, 0) / own.length,
+    cpuAvg: mean(own),
+    cpuBusyAvg: busy.length ? mean(busy) : mean(own),
     cpuMax: Math.max(...own.map((sample) => sample.cpu)),
     memMaxMiB: Math.max(...own.map((sample) => sample.memMiB)),
   };

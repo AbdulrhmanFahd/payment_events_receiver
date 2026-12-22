@@ -9,11 +9,11 @@ A payment events receiver: NestJS 12 and PostgreSQL, deployed on Cloud Run with 
 - **Security controls.** Verified from the defender's side (details in [`docs/security.md`](docs/security.md)): missing, wrong, mismatched and malformed signatures all `401`, checked before the body is read; a signed non-event `400`; oversized `413`; a SQL-like id `404` with no stack trace; parameterized queries; constant-time compare; security headers and no `X-Powered-By`.
 - **Capacity and crash behaviour.** Load-tested with k6 (full results in [`docs/load-testing.md`](docs/load-testing.md)).
 
-## Benchmark (one instance: 1 vCPU, 512 MiB)
+## Benchmark (one instance: 1 vCPU, 512 MiB; k6, full method and caveats in [docs/load-testing.md](docs/load-testing.md))
 
-- **~1,400 webhooks/second** committed, the knee between 1,000 and 2,000/s. Below it, p95 is 2–8 ms; the bottleneck is CPU, not the database.
-- **A million webhooks asked in 10 s** did not crash it: it answered every request it accepted with a correct `200`, kept serving reads, peaked at 122 MiB of 512 MiB, and logged no error. Past its limit it makes senders wait and sheds the overflow with `503`, which the provider retries — so it is **never crashed by volume**, which is what the admission queue guarantees ([ADR 0007](docs/adr/0007-bounded-admission-queue.md)).
-- **Killed with `SIGKILL` mid-load**, it was serving again in ~6 s, and all **7,674 acknowledged refunds were stored and counted exactly once** — nothing lost, nothing double-counted.
+- **~1,400–1,600 webhooks/second** committed at saturation, the knee between 1,000 and 2,000/s; the bottleneck is the single vCPU, with the database under half a core. Warm, below the knee, median latency is ~1 ms and p95 ~5 ms.
+- **A million webhooks asked in 10 s** (a 2,000-connection closed loop — no client truly opens a million at once) did **not** crash it: the same process ran throughout, memory peaked at **92 MiB of 512 MiB**, zero errors, and everything it accepted was stored correctly. The ~126,000 requests it could not serve got a **fast `503` (median 21 ms)** from the admission queue, which refuses them before reading the body; the provider retries those. It degrades by shedding, not by failing ([ADR 0007](docs/adr/0007-bounded-admission-queue.md)).
+- **Killed with `SIGKILL` mid-load**, it was serving again in ~4 s, and all **7,796 acknowledged refunds were stored and counted exactly once** — nothing lost, nothing double-counted.
 
 ## The queue (so 1M requests never crash it)
 
