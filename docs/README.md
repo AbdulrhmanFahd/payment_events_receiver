@@ -2,6 +2,8 @@
 
 Everything about the payment events receiver that is not code: what it must do, how it is built, how it runs, and why it is built that way.
 
+**Short on time?** Read these four, in this order, about ten minutes in all: [Payment state](payment-state.md) (the rules), [ADR 0001](adr/0001-derive-state-from-event-log.md) (why state is derived from events), [ADR 0002](adr/0002-verify-signature-on-raw-body.md) (why the signature is checked on raw bytes), and [Deployment](deployment.md). The rest is reference.
+
 | Document                                  | What it answers                                                                                 |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | [Requirements](requirements.md)           | What the service must do, what "behave as in real life" means, and which test proves each point |

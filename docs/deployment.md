@@ -1,6 +1,6 @@
 # Deployment
 
-The service runs on Cloud Run in `me-central1` (Doha) — the nearest region available to this account, since the in-Kingdom `me-central2` is sales-gated ([ADR 0004](adr/0004-region-me-central2.md)) — with Cloud SQL for PostgreSQL in the same region. Terraform in `infra/` describes every resource. The GitHub Actions workflow builds and deploys new images.
+The service runs on Cloud Run in `me-central1` (Doha) — the nearest region available to this account, since the in-Kingdom `me-central2` is sales-gated ([ADR 0004](adr/0004-region-me-central1.md)) — with Cloud SQL for PostgreSQL in the same region. Terraform in `infra/` describes every resource. The GitHub Actions workflow builds and deploys new images.
 
 ## Architecture on Google Cloud
 
@@ -58,7 +58,7 @@ flowchart LR
 - **Service and database together.** Cloud Run and Cloud SQL are both available in `me-central1`, so the service never crosses regions to reach its data.
 - **One variable.** The region is a single Terraform variable. For a production deployment in the Kingdom, request `me-central2` access and change `region` in `production.tfvars`.
 
-See [ADR 0004](adr/0004-region-me-central2.md).
+See [ADR 0004](adr/0004-region-me-central1.md).
 
 ## Who owns what
 
@@ -103,6 +103,9 @@ Prerequisites: `gcloud` authenticated (`gcloud auth login` and `gcloud auth appl
 #    infra/production.tfvars holds the non-secret values used; the secret comes from the environment.
 cd infra
 export TF_VAR_webhook_secret='whsec_wathba_task'
+# Terraform's credentials bill API calls to their own quota project. If that is another project
+# without billing, the state bucket answers 403 "billing account not in good standing".
+export GOOGLE_CLOUD_QUOTA_PROJECT=<project-id>
 terraform init -backend-config="bucket=<project-id>-tfstate"
 terraform apply -var-file=production.tfvars
 
@@ -112,7 +115,7 @@ export GCP_PROJECT_ID=<project-id> WEBHOOK_SECRET='whsec_wathba_task'
 ./scripts/release.sh
 ```
 
-`terraform output github_variables` prints the repository variables `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER` and `GCP_DEPLOYER_SA`. Set them (`gh variable set NAME --body VALUE`), and the secret `WEBHOOK_SECRET` for the smoke test (`gh secret set WEBHOOK_SECRET`), and every merge to `main` deploys.
+`terraform output github_variables` prints the repository variables `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER` and `GCP_DEPLOYER_SA`. Set them (`gh variable set NAME --body VALUE`), and the secret `WEBHOOK_SECRET` for the smoke test (`gh secret set WEBHOOK_SECRET`), and every merge to `main` deploys. They are set on this repository, and the production state lives in the `wathba-payments-receiver-tfstate` bucket, so `terraform plan` from any authorised machine shows no changes.
 
 ### Rolling back
 
@@ -144,6 +147,6 @@ Roughly US$10 to 20 a month, almost all of it the Cloud SQL instance. Cloud Run 
 
 ## Operating it
 
-- **Logs:** Cloud Logging, as JSON. Each accepted event logs its id, type, payment id and whether it was a redelivery. A redelivered id whose content differs from the stored event logs an error. Signature failures log a warning without the body.
+- **Logs:** Cloud Logging, as JSON. Each accepted event logs its id, type, payment id and whether it was a redelivery. A redelivered id whose content differs from the stored event logs an error; reading a payment with a refund in another currency logs a warning. Signature failures log a warning without the body.
 - **What to alert on in production:** that error, the rate of `401` (a rotated secret or an attack), `5xx` (the database), and request latency near the provider's timeout.
 - **Secrets in Terraform state:** the state holds the database password and the webhook secret, so the state bucket is private to the project's administrators.

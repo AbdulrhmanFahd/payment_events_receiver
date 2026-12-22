@@ -2,8 +2,6 @@
 
 **Status:** Accepted
 
-> The file keeps its original name; the first choice was `me-central2`, and the decision below records why the deployment runs in `me-central1` instead.
-
 ## Context
 
 The brief asks for a deliberate region choice. Payments are in Saudi riyals, so the provider, its merchants and their payers are in Saudi Arabia, and the service keeps a record of every payment event the provider sends.

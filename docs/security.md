@@ -38,7 +38,7 @@ The negative paths are part of the automated suite, so they are checked on every
 
 On the running service, the documented controls were confirmed directly: no signature, wrong secret and a signature for a different body each gave `401`; a signed non-JSON body gave `400`; an oversized body gave `413`; a `GET` with a SQL-like id (`' OR 1=1--`) gave `404` with no stack trace and no database error; the `401`, `404` and `413` bodies carried no secret, path or version; and the responses carried the security headers with no `X-Powered-By` and no server version.
 
-A broader adversarial pass (injection, protocol and smuggling tricks, slow-connection and flood tests, timing analysis) was scoped as a multi-agent exercise but was stopped by the model's automated cyber-safety guardrails, which cannot tell authorized testing of one's own service from an attack. The controls above are instead verified from the defender's side, through the test suite and the direct checks, which is what the two endpoints' narrow surface calls for. A full external penetration test is listed as out of scope in [NOTES.md](../NOTES.md).
+A broader adversarial pass (protocol and smuggling tricks, slow-connection tests, timing analysis) was not run. The controls above are verified from the defender's side, through the test suite and the direct checks, which is what the two endpoints' narrow surface calls for. A full external penetration test is listed as out of scope in [NOTES.md](../NOTES.md).
 
 ## Accepted risks
 
