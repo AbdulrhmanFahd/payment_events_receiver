@@ -12,6 +12,8 @@ Everything about the payment events receiver that is not code: what it must do, 
 | [Data model](data-model.md)               | The table, its index, and why the service stores events instead of state                        |
 | [Deployment](deployment.md)               | Google Cloud architecture, Terraform, CI/CD, region choice, runbook                             |
 | [Testing](testing.md)                     | Test strategy, what each suite proves, how to run it                                            |
+| [Security](security.md)                   | The controls, how each was checked, and the risks the brief accepts                             |
+| [Load testing](load-testing.md)           | Capacity, the million-request spike, and the crash test, with the k6 harness                    |
 | [Conventions](conventions.md)             | How code, tests, commits and pull requests are written in this repository                       |
 | [Architecture decisions](adr/README.md)   | One record per significant decision, with the alternatives that were rejected                   |
 

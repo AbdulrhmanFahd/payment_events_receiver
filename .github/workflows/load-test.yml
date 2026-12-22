@@ -1,0 +1,58 @@
+name: Load test
+
+# Manual only: runs a k6 scenario from the load/ image against any copy of the service, and keeps
+# the summary and the HTML report as an artifact. See docs/load-testing.md.
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: Base URL of the service, such as its Cloud Run URL
+        required: true
+      scenario:
+        description: Test to run
+        type: choice
+        options: [capacity, spike]
+        default: capacity
+      rate:
+        description: Webhooks per second (capacity), or during the spike (spike)
+        default: '200'
+      seconds:
+        description: How long to send them, in seconds
+        default: '20'
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    name: k6 ${{ inputs.scenario }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the load test image
+        run: docker build --tag payment-events-load load
+      - name: Run k6
+        env:
+          BASE_URL: ${{ inputs.target_url }}
+          SCENARIO: ${{ inputs.scenario }}
+          RATE: ${{ inputs.rate }}
+          TEST_SECONDS: ${{ inputs.seconds }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+        run: |
+          mkdir -p results && chmod 777 results
+          docker run --rm --volume "$PWD/results:/results" \
+            --env BASE_URL --env WEBHOOK_SECRET --env RATE \
+            --env RUN_ID="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --env RESULTS_DIR=/results \
+            --env DURATION="${TEST_SECONDS}s" \
+            --env SPIKE_RATE="$RATE" --env SPIKE_SECONDS="$TEST_SECONDS" \
+            --env K6_NO_USAGE_REPORT=true --env K6_WEB_DASHBOARD=true \
+            --env K6_WEB_DASHBOARD_EXPORT=/results/k6-report.html \
+            payment-events-load run "/load/${SCENARIO}.js"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-test-${{ inputs.scenario }}-${{ github.run_id }}
+          path: results/

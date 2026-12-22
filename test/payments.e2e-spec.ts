@@ -6,6 +6,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AdmissionQueue } from '../src/admission/admission-queue.js';
+import { admissionControl } from '../src/admission/admission.middleware.js';
 import { APP_OPTIONS, configureApp } from '../src/app.setup.js';
 import { runMigrations } from '../src/database/migrate.js';
 import { PaymentEventStore } from '../src/payments/payment-event.store.js';
@@ -368,6 +370,53 @@ describe('when the service itself fails', () => {
       expect(JSON.stringify(response.body)).not.toContain('database');
     } finally {
       await failing.close();
+    }
+  });
+
+  it('answers 503 with Retry-After, at once, when it cannot take more requests', async () => {
+    const started = Promise.withResolvers<void>();
+    const stored = Promise.withResolvers<null>();
+    const slowStore = {
+      append: () => {
+        started.resolve();
+        return stored.promise;
+      },
+      findByPaymentId: () => Promise.resolve([]),
+    };
+    const moduleRef = await Test.createTestingModule({ imports: [appModule] })
+      .overrideProvider(PaymentEventStore)
+      .useValue(slowStore)
+      .compile();
+    const busy = moduleRef.createNestApplication<NestExpressApplication>({
+      ...APP_OPTIONS,
+      logger: false,
+    });
+    // Room for one request at a time and none waiting.
+    busy.use(
+      admissionControl(new AdmissionQueue({ concurrency: 1, queueLength: 0, maxWaitMs: 1 })),
+    );
+    await busy.listen(0);
+    const url = await busy.getUrl();
+
+    try {
+      const body = JSON.stringify(paymentEvent('payment.created', newPaymentId(), 15075));
+      const send = () =>
+        request(url)
+          .post('/webhooks/payments')
+          .set('Content-Type', 'application/json')
+          .set('X-Signature', computeSignature(body, SECRET))
+          .send(body);
+      const first = send().then((response) => response);
+      await started.promise;
+
+      const second = await send();
+
+      expect(second.status).toBe(503);
+      expect(second.headers['retry-after']).toBe('5');
+      stored.resolve(null);
+      expect((await first).status).toBe(200);
+    } finally {
+      await busy.close();
     }
   });
 

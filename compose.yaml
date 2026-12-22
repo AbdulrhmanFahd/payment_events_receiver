@@ -1,5 +1,6 @@
 # Runs the service and its database on a laptop: docker compose up --build
 # For development with hot reload, start only the database (docker compose up db) and run npm run start:dev.
+# The load tests (node load/run.mjs) also use the k6 service, which only starts with --profile load.
 services:
   db:
     image: postgres:17-alpine
@@ -22,6 +23,22 @@ services:
       WEBHOOK_SECRET: whsec_wathba_task
     ports:
       - '8080:8080'
+    # The same limits as one Cloud Run instance, and a restart after a crash, as Cloud Run does.
+    cpus: 1
+    mem_limit: 512m
+    restart: on-failure
     depends_on:
       db:
         condition: service_healthy
+
+  k6:
+    build: ./load
+    profiles: [load]
+    environment:
+      BASE_URL: http://api:8080
+      WEBHOOK_SECRET: whsec_wathba_task
+      K6_NO_USAGE_REPORT: 'true'
+    volumes:
+      - ./load/results:/results
+    depends_on:
+      - api

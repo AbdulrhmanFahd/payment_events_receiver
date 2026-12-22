@@ -21,7 +21,10 @@
     "test:watch": "vitest --project unit",
     "test:cov": "vitest run --project unit --coverage",
     "test:e2e": "vitest run --project e2e",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "load:capacity": "node load/run.mjs capacity",
+    "load:spike": "node load/run.mjs spike",
+    "load:crash": "node load/run.mjs crash"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.6",

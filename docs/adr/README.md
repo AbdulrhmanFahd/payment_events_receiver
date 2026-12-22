@@ -10,3 +10,4 @@ Each record explains one decision: the context, what was decided, what it costs,
 | [0004](0004-region-me-central2.md)                       | Deploy in me-central2 (Dammam)                                 | Accepted |
 | [0005](0005-accept-unknown-event-types.md)               | Accept and store unknown `payment.*` event types               | Accepted |
 | [0006](0006-terraform-owns-infra-pipeline-owns-image.md) | Terraform owns the infrastructure, the pipeline owns the image | Accepted |
+| [0007](0007-bounded-admission-queue.md)                  | A bounded in-process admission queue, not Pub/Sub              | Accepted |

@@ -1,0 +1,41 @@
+# NOTES
+
+A payment events receiver: NestJS 12 and PostgreSQL, deployed on Cloud Run with Terraform. Every provider event is stored once, keyed on its id; a payment's state is derived from all of its events on read, so duplicate, late, out-of-order and concurrent webhooks cannot produce a wrong state. Full reasoning and diagrams are in [`docs/`](docs/README.md).
+
+## What I checked, and how
+
+- **The contract, against a real PostgreSQL.** 29 end-to-end tests (`test/payments.e2e-spec.ts`, Testcontainers) drive the running app over HTTP: the brief's exact signed request and signature; `200`/`400`/`401`/`404`/`413`/`503`; redelivery counted once; a reused id kept as the first event; out-of-order delivery giving the true state; 20 concurrent copies of one event stored once; 10 concurrent refunds all counted; a database failure answered `500`; two instances migrating at the same moment.
+- **The state rules, exhaustively.** 137 unit tests. The derivation is a pure function tested over every arrival order (permutations) of sets that include redeliveries, conflicting events and two currencies, plus the signature, the schema, and the overload queue.
+- **Security controls.** Verified from the defender's side (details in [`docs/security.md`](docs/security.md)): missing, wrong, mismatched and malformed signatures all `401`, checked before the body is read; a signed non-event `400`; oversized `413`; a SQL-like id `404` with no stack trace; parameterized queries; constant-time compare; security headers and no `X-Powered-By`.
+- **Capacity and crash behaviour.** Load-tested with k6 (full results in [`docs/load-testing.md`](docs/load-testing.md)).
+
+## Benchmark (one instance: 1 vCPU, 512 MiB)
+
+- **~1,400 webhooks/second** committed, the knee between 1,000 and 2,000/s. Below it, p95 is 2–8 ms; the bottleneck is CPU, not the database.
+- **A million webhooks asked in 10 s** did not crash it: it answered every request it accepted with a correct `200`, kept serving reads, peaked at 122 MiB of 512 MiB, and logged no error. Past its limit it makes senders wait and sheds the overflow with `503`, which the provider retries — so it is **never crashed by volume**, which is what the admission queue guarantees ([ADR 0007](docs/adr/0007-bounded-admission-queue.md)).
+- **Killed with `SIGKILL` mid-load**, it was serving again in ~6 s, and all **7,674 acknowledged refunds were stored and counted exactly once** — nothing lost, nothing double-counted.
+
+## The queue (so 1M requests never crash it)
+
+Requests pass through a bounded in-process admission queue before their body is read: at most 32 run at once, up to 1,000 wait up to 3 s, the rest get `503` with `Retry-After`. Memory stays bounded at any arrival rate; combined with Cloud Run autoscaling and the provider's retries, the service degrades instead of failing. I chose this over Cloud Pub/Sub deliberately: the work per event is a single idempotent insert behind a sender that already retries, so a broker would add a second delivery path, its own acks and dedup, and more IAM to protect against a failure the bounded queue already covers. Pub/Sub (or an ingest table) is documented as the scale-out path for when sustained ingress truly exceeds what the database can commit. See [ADR 0007](docs/adr/0007-bounded-admission-queue.md).
+
+## One thing the AI agent got wrong, and how I caught it
+
+The first version of the state tests looked thorough — they ran the derivation over all 120 orderings of a payment's events and asserted the same result — but an independent review (a separate Opus agent, which mutation-tested the code) showed the whole suite still passed with the sort **deleted**. The sets all had one event of each type, so order never actually changed the outcome, and the test that was cited as the proof of order-independence proved nothing. I fixed it by permuting sets with conflicting events of the same type (two `created` with different amounts, refunds in two currencies), which fail if the ordering is wrong. The same review caught a real bug behind it: the amount was taken from `payment.created` before `payment.paid`, so a partial capture that was fully refunded was misreported as `partially_refunded`; the amount now comes from the captured (paid) value first. Every step was reviewed this way before it was committed.
+
+## What I left out, and why
+
+- **No front end, no extra endpoints.** The brief says "two endpoints… nothing else." The only additions are `/docs` (the OpenAPI reference) and the k6 load harness, both outside the request path; `/docs` is one line to remove.
+- **No Pub/Sub / outbox / projection table.** Not needed for one idempotent insert; documented as the scale-out path.
+- **No external penetration test.** Controls are verified defensively (above). A broad adversarial pass was scoped but stopped by the model's automated cyber-safety guardrails, which cannot distinguish authorized self-testing from an attack.
+- **The read endpoint is unauthenticated**, as the brief requires (no user accounts).
+
+## How it is deployed
+
+Terraform in [`infra/`](infra/) creates everything in **`me-central2` (Dammam)** — chosen because payment records are financial data a Saudi provider would keep in the Kingdom ([ADR 0004](docs/adr/0004-region-me-central2.md)): Cloud Run (0–3 instances, public over HTTPS without an `allUsers` binding), Cloud SQL for PostgreSQL 17 (`db-f1-micro`), Secret Manager, Artifact Registry, and a keyless GitHub deployer via Workload Identity Federation. Terraform owns the infrastructure; `scripts/release.sh` builds the image from the commit, deploys it with no traffic, smoke-tests it, then shifts traffic. CI runs lint, type-check, both test suites, the build, the image build and `terraform validate` on every PR, and deploys on merge to `main`. Migrations run at startup under an advisory lock, before the port opens. Full runbook in [`docs/deployment.md`](docs/deployment.md).
+
+> **Deployed URL:** _pending._ The Terraform, scripts and CI are complete and validated (`terraform validate`, `actionlint`, `shellcheck` all pass), and the service runs end-to-end locally in Docker. The live deploy is blocked only by an active Google Cloud billing account; once one is linked, `./scripts/bootstrap-gcp.sh` → `terraform apply` → `./scripts/release.sh` brings it up, and this line will hold the `https://…run.app` URL.
+
+## Which AI tools I used
+
+Built entirely with **Claude Code** (Anthropic). Each step — design docs, scaffold and domain, endpoints and persistence, infrastructure and CI — was reviewed by an independent **Claude Opus** agent before being committed, and its findings applied in the same commit; the load-test conclusions were cross-checked by a multi-agent verification pass. Diagrams are Mermaid, rendered to confirm they parse. The one task the tooling could not complete was the broad offensive security pass, stopped by the model's own cyber guardrails.

@@ -64,6 +64,16 @@ The same checks CI runs:
 npm run lint && npm run typecheck && npm run format:check && npm run build
 ```
 
+## Load and security
+
+```bash
+npm run load:capacity   # find the knee: webhooks at rising rates until they fail
+npm run load:spike      # a million webhooks asked in 10 seconds
+npm run load:crash      # SIGKILL mid-load; prove nothing acknowledged is lost
+```
+
+These run k6 (in Docker) against the service limited to one Cloud Run instance, and write a report under `load/results/`. One instance commits about 1,400 events a second; past that it sheds load with `503` instead of crashing, and a hard crash loses nothing. Results in [docs/load-testing.md](docs/load-testing.md); the security controls and how they were checked in [docs/security.md](docs/security.md).
+
 ## Deploy
 
 Terraform in [`infra/`](infra/) creates everything on Google Cloud: Cloud Run, Cloud SQL for PostgreSQL, Secret Manager, Artifact Registry, and the identity GitHub Actions deploys with. `scripts/release.sh` builds and deploys an image; merges to `main` do the same through CI. The steps, the region choice (`me-central2`, Dammam) and the runbook are in [docs/deployment.md](docs/deployment.md).
@@ -71,11 +81,12 @@ Terraform in [`infra/`](infra/) creates everything on Google Cloud: Cloud Run, C
 ## Repository layout
 
 ```text
-src/        the service: config, database, payments (domain, store, read API), webhooks
+src/        the service: config, admission queue, database, payments (domain, store, read API), webhooks
 test/       end-to-end tests
 drizzle/    SQL migrations, generated from src/database/schema.ts
 infra/      Terraform
 scripts/    bootstrap, release, smoke test, event sender
+load/       k6 load tests and the runner
 docs/       requirements, architecture, diagrams, decisions, runbook
 ```
 

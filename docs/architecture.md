@@ -173,6 +173,7 @@ flowchart TD
 │   ├── main.ts                     # process entry point: create, configure, listen
 │   ├── app.module.ts               # root module
 │   ├── app.setup.ts                # what main.ts and the e2e tests both apply to the app
+│   ├── admission/                  # bounded admission queue: 503 under overload (ADR 0007)
 │   ├── config/                     # environment schema and validation
 │   ├── database/                   # Drizzle module, schema, migrations at startup
 │   ├── payments/

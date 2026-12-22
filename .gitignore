@@ -27,3 +27,6 @@ Thumbs.db
 
 # The assignment brief belongs to the company that sent it; it is not published with the code.
 assignmentDocument/
+
+# Load test results (node load/run.mjs)
+load/results/

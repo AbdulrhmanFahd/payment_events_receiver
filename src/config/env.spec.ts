@@ -7,8 +7,34 @@ const valid = {
 };
 
 describe('validateEnv', () => {
-  it('accepts a complete environment and defaults PORT to 8080', () => {
-    expect(validateEnv(valid)).toEqual({ ...valid, PORT: 8080 });
+  it('accepts a complete environment and defaults the rest', () => {
+    expect(validateEnv(valid)).toEqual({
+      ...valid,
+      PORT: 8080,
+      MAX_CONCURRENT_REQUESTS: 32,
+      MAX_QUEUED_REQUESTS: 1000,
+      MAX_QUEUE_WAIT_MS: 3000,
+    });
+  });
+
+  it('reads the overload limits from their string form', () => {
+    const env = validateEnv({
+      ...valid,
+      MAX_CONCURRENT_REQUESTS: '8',
+      MAX_QUEUED_REQUESTS: '0',
+      MAX_QUEUE_WAIT_MS: '500',
+    });
+    expect(env).toMatchObject({
+      MAX_CONCURRENT_REQUESTS: 8,
+      MAX_QUEUED_REQUESTS: 0,
+      MAX_QUEUE_WAIT_MS: 500,
+    });
+  });
+
+  it('refuses to run with no request at a time', () => {
+    expect(() => validateEnv({ ...valid, MAX_CONCURRENT_REQUESTS: '0' })).toThrow(
+      'MAX_CONCURRENT_REQUESTS',
+    );
   });
 
   it('reads PORT from its string form', () => {
