@@ -4,7 +4,7 @@ variable "project_id" {
 }
 
 variable "region" {
-  description = "Region of every regional resource. See docs/adr/0004-region-me-central2.md."
+  description = "Region of every regional resource. See docs/adr/0004-region-me-central1.md."
   type        = string
   default     = "me-central1"
 }

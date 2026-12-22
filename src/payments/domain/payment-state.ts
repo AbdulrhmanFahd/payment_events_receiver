@@ -17,6 +17,8 @@ export interface PaymentState {
   readonly amount: number | null;
   readonly refundedAmount: number;
   readonly currency: string;
+  /** Refunds left out of refundedAmount because their currency is not the payment's. */
+  readonly ignoredRefundIds: readonly string[];
 }
 
 type KnownEvent = PaymentEvent & { readonly type: KnownEventType };
@@ -43,10 +45,16 @@ export function derivePaymentState(events: readonly PaymentEvent[]): PaymentStat
   const amount = origin?.amount ?? null;
   const currency = (origin ?? first).currency;
 
-  // A refund in another currency cannot be added to this payment's amount, so it is not counted.
-  const refundedAmount = known
-    .filter((event) => event.type === 'payment.refunded' && event.currency === currency)
+  // A refund in another currency cannot be added to this payment's amount, so it is not counted;
+  // it is reported instead, so the caller can raise it rather than lose it silently.
+  const refunds = known.filter((event) => event.type === 'payment.refunded');
+  const refundedAmount = refunds
+    .filter((refund) => refund.currency === currency)
     .reduce((sum, refund) => sum + refund.amount, 0);
+  // A refund of zero carries no information, whatever its currency.
+  const ignoredRefundIds = refunds
+    .filter((refund) => refund.currency !== currency && refund.amount > 0)
+    .map((refund) => refund.id);
   if (!Number.isSafeInteger(refundedAmount)) {
     throw new RangeError(`The refunds of ${first.paymentId} add up beyond exact JSON numbers`);
   }
@@ -57,6 +65,7 @@ export function derivePaymentState(events: readonly PaymentEvent[]): PaymentStat
     amount,
     refundedAmount,
     currency,
+    ignoredRefundIds,
   };
 }
 

@@ -36,8 +36,9 @@ function state(
   amount: number | null,
   refundedAmount: number,
   currency = 'SAR',
+  ignoredRefundIds: readonly string[] = [],
 ): PaymentState {
-  return { paymentId: 'pay_1042', status, amount, refundedAmount, currency };
+  return { paymentId: 'pay_1042', status, amount, refundedAmount, currency, ignoredRefundIds };
 }
 
 function permutations<T>(items: readonly T[]): T[][] {
@@ -107,7 +108,11 @@ describe('derivePaymentState', () => {
       [created, failed, refund5000],
       state('partially_refunded', 15075, 5000),
     ],
-    ['created, paid, refund 5000 in USD', [created, paid, refundInUsd], state('paid', 15075, 0)],
+    [
+      'created, paid, refund 5000 in USD',
+      [created, paid, refundInUsd],
+      state('paid', 15075, 0, 'SAR', ['evt_11']),
+    ],
     ['created, paid, an unknown type', [created, paid, disputed], state('paid', 15075, 0)],
   ])('%s', (_name, events, expected) => {
     expect(derivePaymentState(events)).toEqual(expected);
@@ -136,7 +141,7 @@ describe('derivePaymentState', () => {
       const secondInUsd = event('evt_21', 'payment.refunded', 200, 3, 'USD');
       expectForEveryOrder(
         [refund5000, firstInUsd, secondInUsd],
-        state('partially_refunded', null, 500, 'USD'),
+        state('partially_refunded', null, 500, 'USD', ['evt_04']),
       );
     });
 
@@ -158,7 +163,9 @@ describe('derivePaymentState', () => {
       const paidInSar = event('evt_13', 'payment.paid', 15075, 1);
       const earlierRefundInUsd = event('evt_14', 'payment.refunded', 300, 0, 'USD');
 
-      expect(derivePaymentState([earlierRefundInUsd, paidInSar])).toEqual(state('paid', 15075, 0));
+      expect(derivePaymentState([earlierRefundInUsd, paidInSar])).toEqual(
+        state('paid', 15075, 0, 'SAR', ['evt_14']),
+      );
     });
   });
 

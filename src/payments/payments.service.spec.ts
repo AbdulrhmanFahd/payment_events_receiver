@@ -87,6 +87,37 @@ describe('PaymentsService', () => {
       amount: 15075,
       refundedAmount: 5000,
       currency: 'SAR',
+      ignoredRefundIds: [],
     });
+  });
+
+  it('warns, naming the payment and each refund left out because of its currency', async () => {
+    const logWarn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    await service.recordEvent(paymentEvent('evt_0001', 'payment.paid', 15075), {});
+    await service.recordEvent(
+      { ...paymentEvent('evt_0002', 'payment.refunded', 5000), currency: 'USD' },
+      {},
+    );
+
+    const state = await service.getPayment('pay_1042');
+
+    expect(state).toMatchObject({ status: 'paid', refundedAmount: 0 });
+    expect(logWarn).toHaveBeenCalledOnce();
+    expect(logWarn.mock.calls[0]?.[0]).toContain('pay_1042');
+    expect(logWarn.mock.calls[0]?.[0]).toContain('evt_0002');
+  });
+
+  it('does not warn when every refund is in the payment currency', async () => {
+    const logWarn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    await service.recordEvent(paymentEvent('evt_0001', 'payment.paid', 15075), {});
+    await service.recordEvent(paymentEvent('evt_0002', 'payment.refunded', 5000), {});
+    await service.recordEvent(
+      { ...paymentEvent('evt_0003', 'payment.refunded', 0), currency: 'USD' },
+      {},
+    );
+
+    await service.getPayment('pay_1042');
+
+    expect(logWarn).not.toHaveBeenCalled();
   });
 });
