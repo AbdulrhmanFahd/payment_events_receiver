@@ -28,10 +28,24 @@ fi
 gcloud run deploy "$service" --image "$image" --region "$region" --project "$project_id" \
   --no-traffic --tag candidate --quiet
 
-url="$(gcloud run services describe "$service" --region "$region" --project "$project_id" \
-  --format 'value(uri)')"
-# The candidate tag's URL is the base URL with "candidate---" after the scheme.
-candidate_url="https://candidate---${url#https://}"
+# Both addresses come from the service's status, as Cloud Run reports them (the v1 view that
+# gcloud describes has status.url, not uri).
+status_json="$(gcloud run services describe "$service" --region "$region" --project "$project_id" \
+  --format 'json(status.url,status.traffic)')"
+{ read -r url; read -r candidate_url; } < <(node -e '
+  const { status } = JSON.parse(process.argv[1]);
+  const candidate = (status?.traffic ?? []).find((target) => target.tag === "candidate");
+  if (!status?.url?.startsWith("https://") || !candidate?.url?.startsWith("https://")) {
+    console.error("The service status has no https URL for the service or the candidate tag.");
+    process.exit(1);
+  }
+  console.log(status.url);
+  console.log(candidate.url);
+' "$status_json")
+if [[ -z "$url" || -z "$candidate_url" ]]; then
+  echo "Cannot find the service URL or the candidate URL in the service status." >&2
+  exit 1
+fi
 node scripts/smoke.mjs "$candidate_url"
 
 gcloud run services update-traffic "$service" --to-latest --region "$region" \
